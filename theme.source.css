@@ -3059,10 +3059,13 @@ body.text-justify .markdown-preview-view p {
 /* 编辑模式（源码 Source 与实时预览 Live Preview 通用）：段落之间的空行间距。
    关键：CodeMirror 6 的空行 DOM 是含 br 子节点的行，因此 :empty 永远匹配不到，
    这正是「编辑模式段落间距」此前完全失效的根因；Obsidian 原生 CSS 亦用
-   :has(>br:only-child) 识别空行，此处沿用同一写法。 */
+   :has(>br:only-child) 识别空行，此处沿用同一写法。
+   ⚠️ 默认必须是 0：额外内边距只加在空行上，一输入文字就不再是空行 ⇒ 内边距消失、
+   行高突变（默认 1em 时 57.6px → 25.6px，光标与下文一起跳）。空行本身已占一整行，
+   段落间距足够；想要更大间距的用户可在 Style Settings 里自行调大。 */
 .cm-s-obsidian .cm-line:empty,
 .cm-s-obsidian .cm-line:has(> br:only-child) {
-    padding-block: var(--tf-edit-para-spacing, 1em);
+    padding-block: var(--tf-edit-para-spacing, 0em);
 }
 
 /* 编辑模式下非段落元素（如列表）的行间距 */
@@ -4043,6 +4046,25 @@ body:not(.is-mobile).hover-sidedock.show-ribbon .mod-sidedock.is-sidedock-collap
 body:not(.is-mobile).hover-sidedock.show-ribbon .mod-sidedock.is-sidedock-collapsed.mod-left-split[style*="display"]:hover,
 body:not(.is-mobile).hover-sidedock.show-ribbon .mod-sidedock.is-sidedock-collapsed.mod-left-split[style*="display"]:focus-within {
 	left: var(--ribbon-width, 44px);
+}
+
+/* macOS 无边框窗口: 左上角是系统红绿灯, 面板从 y=0 铺起会被它压住、面板左缘还会从
+   按钮中间切过去。故左侧面板整体下移一个标题栏高度, 从红绿灯下方开始。
+   红绿灯已不在面板内 ⇒ 标签条不必再左侧留白, 把 --frame-left-space 归零。
+   折叠态与展开态共用同一几何, 不会引起抖动; 全屏时没有红绿灯, 保持原样。
+   ⚠️ 高度必须在 body 上取值: 侧栏作用域把 --header-height 改成了 48px, 在面板自身上读
+   会比主区标题栏(40px)多出 8px。frame 布局的 .workspace 另有 8px 内边距, 单独补上。 */
+body {
+	--hover-sidedock-mac-top: var(--header-height);
+}
+body.layout-frame {
+	--hover-sidedock-mac-top: calc(var(--header-height) + 8px);
+}
+body:not(.is-mobile).hover-sidedock.mod-macos.is-hidden-frameless:not(.is-fullscreen)
+	.mod-sidedock.is-sidedock-collapsed.mod-left-split[style*="display"] {
+	top: var(--hover-sidedock-mac-top);
+	height: calc(100% - var(--hover-sidedock-mac-top));
+	--frame-left-space: 0px;
 }
 
 /* 展开态几何(三条路径共用): 悬停 / 键盘聚焦 / 面板内有活动标签时粘住 → 整条滑回并显现。
@@ -11481,6 +11503,12 @@ body.anp-card-layout .side-dock-actions,
 body.anp-card-layout .side-dock-settings {
   padding: var(--size-4-2) var(--size-4-1) var(--size-4-3);
 }
+/* 新版 Obsidian 把设置 / 帮助按钮移到了侧栏底部的 vault 栏，ribbon 里的
+   .side-dock-settings 成了空容器；上面的内边距 + 边框 + 底色会让它在窗口左下角
+   画出一个空框。容器为空时直接隐藏，有按钮时照常显示。 */
+body.anp-card-layout .side-dock-settings:empty {
+  display: none;
+}
 body.anp-card-layout .workspace-ribbon.mod-left {
   margin-top: calc(var(--header-height) - 1px);
 }
@@ -14238,10 +14266,10 @@ settings:
         id: tf-edit-para-spacing
         title: Paragraph spacing in editing view
         title.zh: 编辑模式段落间距
-        description: Spacing between paragraphs in the editor; applies to blank lines between paragraphs in both source mode and live preview. Default 1em.
-        description.zh: 编辑视图下段落之间的间距；作用于段落之间的空行（源码模式与实时预览均生效），默认 1em
+        description: Spacing between paragraphs in the editor; applies to blank lines between paragraphs in both source mode and live preview. Default 0 (a blank line is as tall as a text line). Above 0, a blank line shrinks back as soon as you type in it.
+        description.zh: 编辑视图下段落之间的间距；作用于段落之间的空行（源码模式与实时预览均生效），默认 0（空行与正文行等高）；大于 0 时，在空行输入文字后该行会缩回正文行高
         type: variable-number-slider
-        default: 1
+        default: 0
         min: 0
         max: 3
         step: 0.1

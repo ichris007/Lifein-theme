@@ -3969,6 +3969,18 @@ body:not(.is-mobile).hover-sidedock .mod-sidedock.is-sidedock-collapsed[style*="
 		-webkit-backdrop-filter var(--hover-sidedock-duration, .25s) linear var(--hover-sidedock-hide-delay, 250ms);
 }
 
+/* 从停靠态收起时不要闪出悬浮面板: Obsidian 先把停靠侧栏收到 0 宽, 再写入 display:none,
+   此刻上面的规则才接管 ⇒ 面板以完整宽度、opacity:1 出现, 并撑满整个 hide-delay 才淡出
+   (症状: 点收起后闪一下悬浮态)。transition 分不清「从停靠态来」和「从悬停态来」, 所以用一个
+   只在本选择器开始匹配时播放一次的动画, 把这段过渡整体裁掉(clip-path 同时屏蔽命中)。
+   悬停进出不会改变 animation, 因此不影响正常的展开与收起。 */
+@keyframes hover-sidedock-settle {
+	from, to { clip-path: inset(100%); }
+}
+body:not(.is-mobile).hover-sidedock .mod-sidedock.is-sidedock-collapsed[style*="display"] {
+	animation: hover-sidedock-settle calc(var(--hover-sidedock-hide-delay, 250ms) + var(--hover-sidedock-duration, .25s));
+}
+
 /* 折叠态下 Obsidian 会把侧栏内容设为 visibility:hidden, 不还原的话面板滑出来是空的。 */
 body:not(.is-mobile).hover-sidedock
 	.mod-sidedock.is-sidedock-collapsed[style*="display"] .workspace-tabs {
@@ -4131,7 +4143,7 @@ body:not(.is-mobile).hover-sidedock.hover-sidedock-style-fade
 }
 
 /* 悬停展开左侧 ribbon(可选开关 hover-ribbon): 几何与上面共用 */
-body:not(.is-mobile).hover-ribbon .workspace-ribbon.mod-primary.is-collapsed:hover + .mod-sidedock {
+body:not(.is-mobile).hover-ribbon .workspace-ribbon.mod-primary.is-collapsed:hover:not(:has(.sidebar-toggle-button:hover)) + .mod-sidedock {
 	transition-delay: var(--hover-sidedock-delay, 160ms);
 	transform: none;
 	opacity: 1;
@@ -4141,8 +4153,9 @@ body:not(.is-mobile).hover-ribbon .workspace-ribbon.mod-primary.is-collapsed:hov
 /* 触发区应落在"窗口左缘": 面板自身的悬垂盒一展开就移走 ⇒ 左缘 hover 立刻丢失 ⇒ 抖。
    改用 ribbon 当触发源 —— 它在"收起/展开"两态下都稳定占据 [0, --ribbon-width]。
    特意不要求 .hover-ribbon: 关掉它时 ribbon 常显, 更依赖这条。
-   (ribbon 不在 DOM / display:none 时本条自然失效, 触发区退回面板自己的触发条, 仍可用。) */
-body:not(.is-mobile).hover-sidedock .workspace-ribbon.mod-primary:hover + .mod-sidedock {
+   (ribbon 不在 DOM / display:none 时本条自然失效, 触发区退回面板自己的触发条, 仍可用。)
+   侧栏开关按钮不算触发区: 点它收起侧栏时鼠标仍停在按钮上, 否则面板会立刻又弹出来。 */
+body:not(.is-mobile).hover-sidedock .workspace-ribbon.mod-primary:hover:not(:has(.sidebar-toggle-button:hover)) + .mod-sidedock {
 	transition-delay: var(--hover-sidedock-delay, 160ms);
 	transform: none;
 	opacity: 1;

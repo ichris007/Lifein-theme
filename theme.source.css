@@ -3070,10 +3070,13 @@ body.text-justify .markdown-preview-view p {
 /* 编辑模式（源码 Source 与实时预览 Live Preview 通用）：段落之间的空行间距。
    关键：CodeMirror 6 的空行 DOM 是含 br 子节点的行，因此 :empty 永远匹配不到，
    这正是「编辑模式段落间距」此前完全失效的根因；Obsidian 原生 CSS 亦用
-   :has(>br:only-child) 识别空行，此处沿用同一写法。 */
+   :has(>br:only-child) 识别空行，此处沿用同一写法。
+   ⚠️ 默认必须是 0：额外内边距只加在空行上，一输入文字就不再是空行 ⇒ 内边距消失、
+   行高突变（默认 1em 时 57.6px → 25.6px，光标与下文一起跳）。空行本身已占一整行，
+   段落间距足够；想要更大间距的用户可在 Style Settings 里自行调大。 */
 .cm-s-obsidian .cm-line:empty,
 .cm-s-obsidian .cm-line:has(> br:only-child) {
-    padding-block: var(--tf-edit-para-spacing, 1em);
+    padding-block: var(--tf-edit-para-spacing, 0em);
 }
 
 /* 编辑模式下非段落元素（如列表）的行间距 */
@@ -3977,6 +3980,18 @@ body:not(.is-mobile).hover-sidedock .mod-sidedock.is-sidedock-collapsed[style*="
 		-webkit-backdrop-filter var(--hover-sidedock-duration, .25s) linear var(--hover-sidedock-hide-delay, 250ms);
 }
 
+/* 从停靠态收起时不要闪出悬浮面板: Obsidian 先把停靠侧栏收到 0 宽, 再写入 display:none,
+   此刻上面的规则才接管 ⇒ 面板以完整宽度、opacity:1 出现, 并撑满整个 hide-delay 才淡出
+   (症状: 点收起后闪一下悬浮态)。transition 分不清「从停靠态来」和「从悬停态来」, 所以用一个
+   只在本选择器开始匹配时播放一次的动画, 把这段过渡整体裁掉(clip-path 同时屏蔽命中)。
+   悬停进出不会改变 animation, 因此不影响正常的展开与收起。 */
+@keyframes hover-sidedock-settle {
+	from, to { clip-path: inset(100%); }
+}
+body:not(.is-mobile).hover-sidedock .mod-sidedock.is-sidedock-collapsed[style*="display"] {
+	animation: hover-sidedock-settle calc(var(--hover-sidedock-hide-delay, 250ms) + var(--hover-sidedock-duration, .25s));
+}
+
 /* 折叠态下 Obsidian 会把侧栏内容设为 visibility:hidden, 不还原的话面板滑出来是空的。 */
 body:not(.is-mobile).hover-sidedock
 	.mod-sidedock.is-sidedock-collapsed[style*="display"] .workspace-tabs {
@@ -4056,6 +4071,28 @@ body:not(.is-mobile).hover-sidedock.show-ribbon .mod-sidedock.is-sidedock-collap
 	left: var(--ribbon-width, 44px);
 }
 
+/* macOS 无边框窗口: 左上角是系统红绿灯, 面板从 y=0 铺起会被它压住、面板左缘还会从
+   按钮中间切过去。故左侧面板整体下移一个标题栏高度, 从红绿灯下方开始。
+   红绿灯已不在面板内 ⇒ 标签条不必再左侧留白, 把 --frame-left-space 归零。
+   折叠态与展开态共用同一几何, 不会引起抖动; 全屏时没有红绿灯, 保持原样。
+   ⚠️ 整段是可选开关「悬浮侧栏避开窗口按钮」(body.hover-sidedock-mac-safe, Style Settings
+   › Sidebar hover › Hover expand mode), 默认关: 不开则完全维持旧观感 —— 面板从窗口
+   顶边铺起、盖住红绿灯, 标签条保留为红绿灯预留的左侧空白。
+   ⚠️ 高度必须在 body 上取值: 侧栏作用域把 --header-height 改成了 48px, 在面板自身上读
+   会比主区标题栏(40px)多出 8px。frame 布局的 .workspace 另有 8px 内边距, 单独补上。 */
+body.hover-sidedock-mac-safe {
+	--hover-sidedock-mac-top: var(--header-height);
+}
+body.hover-sidedock-mac-safe.layout-frame {
+	--hover-sidedock-mac-top: calc(var(--header-height) + 8px);
+}
+body.hover-sidedock-mac-safe:not(.is-mobile).hover-sidedock.mod-macos.is-hidden-frameless:not(.is-fullscreen)
+	.mod-sidedock.is-sidedock-collapsed.mod-left-split[style*="display"] {
+	top: var(--hover-sidedock-mac-top);
+	height: calc(100% - var(--hover-sidedock-mac-top));
+	--frame-left-space: 0px;
+}
+
 /* 展开态几何(三条路径共用): 悬停 / 键盘聚焦 / 面板内有活动标签时粘住 → 整条滑回并显现。
    第三条靠 Obsidian 给活动 tab 组容器加的 `mod-active` 类(纯 CSS 无 JS): 面板里点开文件、
    聚焦搜索框后, 鼠标移开也不收回。开关: hover-sidedock-sticky。
@@ -4120,7 +4157,7 @@ body:not(.is-mobile).hover-sidedock.hover-sidedock-style-fade
 }
 
 /* 悬停展开左侧 ribbon(可选开关 hover-ribbon): 几何与上面共用 */
-body:not(.is-mobile).hover-ribbon .workspace-ribbon.mod-primary.is-collapsed:hover + .mod-sidedock {
+body:not(.is-mobile).hover-ribbon .workspace-ribbon.mod-primary.is-collapsed:hover:not(:has(.sidebar-toggle-button:hover)) + .mod-sidedock {
 	transition-delay: var(--hover-sidedock-delay, 160ms);
 	transform: none;
 	opacity: 1;
@@ -4130,8 +4167,9 @@ body:not(.is-mobile).hover-ribbon .workspace-ribbon.mod-primary.is-collapsed:hov
 /* 触发区应落在"窗口左缘": 面板自身的悬垂盒一展开就移走 ⇒ 左缘 hover 立刻丢失 ⇒ 抖。
    改用 ribbon 当触发源 —— 它在"收起/展开"两态下都稳定占据 [0, --ribbon-width]。
    特意不要求 .hover-ribbon: 关掉它时 ribbon 常显, 更依赖这条。
-   (ribbon 不在 DOM / display:none 时本条自然失效, 触发区退回面板自己的触发条, 仍可用。) */
-body:not(.is-mobile).hover-sidedock .workspace-ribbon.mod-primary:hover + .mod-sidedock {
+   (ribbon 不在 DOM / display:none 时本条自然失效, 触发区退回面板自己的触发条, 仍可用。)
+   侧栏开关按钮不算触发区: 点它收起侧栏时鼠标仍停在按钮上, 否则面板会立刻又弹出来。 */
+body:not(.is-mobile).hover-sidedock .workspace-ribbon.mod-primary:hover:not(:has(.sidebar-toggle-button:hover)) + .mod-sidedock {
 	transition-delay: var(--hover-sidedock-delay, 160ms);
 	transform: none;
 	opacity: 1;
@@ -11496,6 +11534,12 @@ body.anp-card-layout .side-dock-actions,
 body.anp-card-layout .side-dock-settings {
   padding: var(--size-4-2) var(--size-4-1) var(--size-4-3);
 }
+/* 新版 Obsidian 把设置 / 帮助按钮移到了侧栏底部的 vault 栏，ribbon 里的
+   .side-dock-settings 成了空容器；上面的内边距 + 边框 + 底色会让它在窗口左下角
+   画出一个空框。容器为空时直接隐藏，有按钮时照常显示。 */
+body.anp-card-layout .side-dock-settings:empty {
+  display: none;
+}
 body.anp-card-layout .workspace-ribbon.mod-left {
   margin-top: calc(var(--header-height) - 1px);
 }
@@ -13945,6 +13989,15 @@ settings:
         addCommand: true
         default: true
     -
+        id: hover-sidedock-mac-safe
+        title: Keep hover sidebar below window controls (macOS)
+        title.zh: 悬浮侧栏避开窗口按钮（macOS）
+        description: On macOS the hover sidebar starts below the title bar instead of covering the traffic lights, and its tab bar drops the left inset reserved for them. Applies to non-fullscreen macOS windows. Off by default so existing layouts are unchanged; turn on if the panel covering the traffic lights bothers you.
+        description.zh: macOS 下，悬停展开的侧栏从标题栏下方开始，不再盖住左上角红绿灯，标签条也不再为红绿灯留出左侧空白。仅 macOS 无边框窗口、非全屏时生效。默认关闭（保持原有满高外观）；如果面板挡住红绿灯，打开即可。
+        type: class-toggle
+        addCommand: true
+        default: false
+    -
         id: hover-sidedock-style
         title: Floating surface style
         title.zh: 悬浮面样式
@@ -14253,10 +14306,10 @@ settings:
         id: tf-edit-para-spacing
         title: Paragraph spacing in editing view
         title.zh: 编辑模式段落间距
-        description: Spacing between paragraphs in the editor; applies to blank lines between paragraphs in both source mode and live preview. Default 1em.
-        description.zh: 编辑视图下段落之间的间距；作用于段落之间的空行（源码模式与实时预览均生效），默认 1em
+        description: Spacing between paragraphs in the editor; applies to blank lines between paragraphs in both source mode and live preview. Default 0 (a blank line is as tall as a text line). Above 0, a blank line shrinks back as soon as you type in it.
+        description.zh: 编辑视图下段落之间的间距；作用于段落之间的空行（源码模式与实时预览均生效），默认 0（空行与正文行等高）；大于 0 时，在空行输入文字后该行会缩回正文行高
         type: variable-number-slider
-        default: 1
+        default: 0
         min: 0
         max: 3
         step: 0.1
